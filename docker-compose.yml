@@ -1,0 +1,39 @@
+version: "3.8"
+
+services:
+  web:
+    image: lab11-flask:${IMAGE_TAG:-v1}
+
+    ports:
+      - target: 8080
+        published: 8080
+        protocol: tcp
+        mode: ingress
+
+    deploy:
+      replicas: 3
+
+      update_config:
+        parallelism: 1
+        delay: 5s
+        order: start-first
+        failure_action: rollback
+        monitor: 20s
+
+      rollback_config:
+        parallelism: 1
+        delay: 5s
+
+      restart_policy:
+        condition: on-failure
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s

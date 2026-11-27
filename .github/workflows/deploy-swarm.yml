@@ -1,0 +1,65 @@
+name: Deploy Flask to Docker Swarm
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Docker Swarm
+        shell: bash
+        run: |
+          STATE=$(docker info --format '{{.Swarm.LocalNodeState}}')
+          MANAGER=$(docker info --format '{{.Swarm.ControlAvailable}}')
+
+          if [ "$STATE" != "active" ]; then
+            echo "Docker Swarm is not active"
+            exit 1
+          fi
+
+          if [ "$MANAGER" != "true" ]; then
+            echo "Node is not a Swarm manager"
+            exit 1
+          fi
+
+      - name: Build Docker image
+        shell: bash
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build \
+            --build-arg APP_VERSION="$IMAGE_TAG" \
+            -t "lab11-flask:$IMAGE_TAG" .
+
+      - name: Deploy to Docker Swarm
+        shell: bash
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker stack deploy \
+            --detach=false \
+            --resolve-image never \
+            -c docker-compose.yml lab11
+
+          docker stack services lab11
+          docker service ps lab11_web --no-trunc
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          curl -fsS \
+            --retry 10 \
+            --retry-delay 2 \
+            --retry-connrefused \
+            http://localhost:8080/health
